@@ -43,7 +43,7 @@ about the strength of that signal. Three kinds of derived edge land in the
 Confidence orders strength *within* a kind. Bucket names match the underlying
 evidence regime, so a future query like `WHERE kind='shared_employer_overlap'`
 returns only the date-math-proven edges, never the same-employer-now-no-dates
-ones. (See `Projects/Strand/ISA.md` for the full Decisions log.)
+ones.
 
 You can also manually assert edges between two people in your network — the
 "Alice and Bob were roommates" or "X and Y co-founded a startup that's not on
@@ -277,9 +277,7 @@ bun run scripts/verify-w6.ts   # /graph
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). The project's living state-of-record
-is the ISA at `Projects/Strand/ISA.md` (in this repo) — it captures every
-ISC, decision, and refutation across W1–W7. Read it before proposing
+See [CONTRIBUTING.md](CONTRIBUTING.md). Open an issue before proposing
 architectural changes.
 
 ## License

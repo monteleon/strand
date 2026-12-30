@@ -89,7 +89,6 @@ fileContainsCheck("ISC-177 .dockerignore excludes node_modules", ".dockerignore"
 fileContainsCheck("ISC-177 .dockerignore excludes .git", ".dockerignore", ".git/");
 
 // ISC-178..179 CONTRIBUTING + LICENSE
-fileContainsCheck("ISC-178 CONTRIBUTING.md points at ISA", "CONTRIBUTING.md", "Projects/Strand/ISA.md");
 fileContainsCheck("ISC-178 CONTRIBUTING.md documents test commands", "CONTRIBUTING.md", "bun test");
 fileContainsCheck("ISC-179 LICENSE is MIT", "LICENSE", "MIT License");
 fileContainsCheck("ISC-179 LICENSE has copyright holder Matt Alexander", "LICENSE", "Copyright (c) 2026 Matt Alexander");

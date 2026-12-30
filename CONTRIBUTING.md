@@ -3,21 +3,12 @@
 Thanks for the interest. Strand is small enough that a few guidelines go a
 long way.
 
-## Where the project state lives
+## Before proposing architectural changes
 
-The single source of truth for Strand's design, decisions, and verification
-state is the **ISA** at `Projects/Strand/ISA.md`. It captures:
-
-- Every Ideal-State Criterion (ISC) across W1–W7, marked `[x]` or
-  `[DEFERRED-VERIFY]` with evidence
-- Decisions and refinements (timestamped, with reasoning)
-- A Changelog in conjecture / refutation / learning format
-- The full verification log per week
-
-Read the relevant ISA sections before proposing architectural changes —
-several non-obvious calls (3-kind derived-edge taxonomy, manual-vs-derived
-epistemic separation, owner-centric graph star, local-first URL validation)
-are intentional and documented there.
+Open an issue first. Several non-obvious calls (3-kind derived-edge taxonomy,
+manual-vs-derived epistemic separation, owner-centric graph star, local-first
+URL validation) are intentional. `ISC-N` labels in the tests and scripts are
+IDs from the maintainer's private planning notes.
 
 ## Local development
 
@@ -68,15 +59,13 @@ The integration probes use Playwright. One-time per machine:
 bun x playwright install firefox
 ```
 
-A PR that adds or changes a feature should add an ISC + verification entry
-to the ISA, and a verification probe to the relevant `verify-w*.ts`. The
-goal is that every claim in the ISA is testable from the CLI.
+A PR that adds or changes a feature should add a verification probe to the
+relevant `verify-w*.ts`. The goal is that every claim is testable from the CLI.
 
 ## Pull request conventions
 
 - One change per PR; small is better than complete.
-- The PR description should reference the ISC(s) the change satisfies or
-  modifies.
+- The PR description should say what behaviour changes and how you checked it.
 - Branch names: `wN-<slug>` for feature weeks, `fix/<slug>` for fixes,
   `doc/<slug>` for docs.
 - Commits use short imperative subjects (`W4: derive shared-employer edges`,
@@ -99,8 +88,8 @@ runtime migrator picks the new migration up. Confirm idempotency by running
 
 Strand is local-first. Any PR that adds an outbound network call (analytics,
 telemetry, third-party API, font CDN, anything that talks to a host that
-isn't the user's own machine) must explain why in the PR description AND
-add the corresponding anti-criterion to the ISA. The default is no.
+isn't the user's own machine) must explain why in the PR description.
+The default is no.
 
 ## License
 
