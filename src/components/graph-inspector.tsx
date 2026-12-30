@@ -103,7 +103,7 @@ export function GraphInspector({
           {data.current && (
             <div>
               <p className="font-mono text-[11px] uppercase tracking-wide text-text-tertiary">
-                Current
+                {data.current.current ? "Current" : "Last known"}
               </p>
               <p className="mt-1 text-sm text-text-primary">
                 {data.current.title ?? "—"}

@@ -28,6 +28,9 @@ const SECURITY_HEADERS = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Nothing here uses next/image. This makes /_next/image a 404, which takes
+  // the image optimizer (and its advisories on Next 14) out of reach.
+  images: { unoptimized: true },
   // Next 14.2 key. (Promoted to top-level `serverExternalPackages` in Next 15;
   // using the top-level key here triggers an "Unrecognized key" warning on 14.2.)
   experimental: {

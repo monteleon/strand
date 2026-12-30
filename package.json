@@ -1,13 +1,14 @@
 {
   "name": "strand",
-  "version": "0.4.28",
+  "version": "0.4.29",
   "private": true,
   "description": "Self-hostable web app that ingests your LinkedIn data export and lets you query your professional network.",
   "license": "MIT",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -H 127.0.0.1",
+    "start:container": "next start -H 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "check:isolation": "bun run scripts/check-isolation.ts",
     "db:generate": "drizzle-kit generate",

@@ -198,7 +198,7 @@ export function GraphCanvas({
                   </dd>
                   <dt className="text-text-secondary">node cap</dt>
                   <dd className="text-right font-mono" data-stat="node-cap">
-                    {meta.nodeCap}
+                    {meta.cap ?? meta.nodeCap}
                   </dd>
                 </dl>
               </div>

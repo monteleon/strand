@@ -750,3 +750,146 @@ describe("v0.4.17 (review-#5): writeCompanies / writePeople / writeConnections U
     expect(result.connAfterCorrect.connectedAt).toBe("2020-01-15");
   });
 });
+
+describe("re-ingest retires superseded synthesised positions (v0.4.29)", () => {
+  type Row = { person: string; company: string; title: string | null; current: boolean };
+  type Snapshot = { rows: Row[]; moverCurrentEdges: number; people: number; manualEdges: number };
+  let first: Snapshot;
+  let second: Snapshot;
+  let third: Snapshot;
+  let fourth: Snapshot;
+  let cleanup: (() => void) | undefined;
+  afterAll(() => cleanup?.());
+
+  // Three successive exports through the real zip path.
+  beforeAll(async () => {
+    const fresh = await freshDbWithMigrations();
+    cleanup = fresh.cleanup;
+    [first, second, third, fourth] = await runSubprocessScript<Snapshot[]>(
+      fresh.dbPath,
+      `
+        const { db } = await import("${REPO_ROOT}/src/lib/db/index.ts");
+        const { ingestLinkedInExport } = await import("${REPO_ROOT}/src/lib/linkedin/ingest.ts");
+        const { createManualEdge } = await import("${REPO_ROOT}/src/lib/queries/manualEdges.ts");
+        const { sql } = await import("drizzle-orm");
+        const JSZip = (await import("jszip")).default;
+        const url = (n) => "https://www.linkedin.com/in/" + n;
+        const csv = (...lines) => lines.join("\\n") + "\\n";
+
+        const ingest = async (rows) => {
+          const zip = new JSZip();
+          zip.file("Profile.csv", csv("First Name,Last Name,Headline", "Own,Er,Lead"));
+          zip.file("Positions.csv", csv(
+            "Company Name,Title,Description,Location,Started On,Finished On",
+            "Acme,Lead,,,Jan 2020,",
+          ));
+          zip.file("Connections.csv", csv(
+            "First Name,Last Name,URL,Email Address,Company,Position,Connected On",
+            ...rows.map(([n, co, t]) => [n, "X", url(n), "", co, t, "06 May 2015"].join(",")),
+          ));
+          await ingestLinkedInExport(await zip.generateAsync({ type: "nodebuffer" }), "x.zip");
+        };
+        const idOf = async (n) =>
+          (await db.all(sql\`SELECT id FROM people WHERE linkedin_url = \${url(n)}\`))[0].id;
+        const snapshot = async () => {
+          const mover = await idOf("mover");
+          const rows = await db.all(sql\`
+            SELECT p.full_name AS person, c.name AS company, po.title, po.current
+            FROM positions po
+            JOIN people p ON p.id = po.person_id
+            JOIN companies c ON c.id = po.company_id
+            WHERE po.origin = 'synthesised'
+            ORDER BY person, company, title\`);
+          const [e] = await db.all(sql\`
+            SELECT COUNT(*) AS n FROM derived_edges
+            WHERE kind = 'shared_employer_currently'
+              AND (person_a = \${mover} OR person_b = \${mover})\`);
+          const [p] = await db.all(sql\`SELECT COUNT(*) AS n FROM people\`);
+          const [m] = await db.all(sql\`SELECT COUNT(*) AS n FROM manual_edges\`);
+          return {
+            rows: rows.map((r) => ({ ...r, current: r.current === 1 })),
+            moverCurrentEdges: e.n, people: p.n, manualEdges: m.n,
+          };
+        };
+
+        await ingest([
+          ["mover", "Acme", "Dev"], ["promoted", "Acme", "Dev"], ["blank", "Acme", "Dev"],
+          ["gone", "Acme", "Dev"], ["same", "Acme", "Dev"],
+        ]);
+        await createManualEdge({ personA: await idOf("gone"), personB: await idOf("same") });
+        const a = await snapshot();
+        await ingest([
+          ["mover", "NewCo", "Dev"], ["promoted", "Acme", "Senior Dev"],
+          ["blank", "", ""], ["same", "Acme", "Dev"],
+        ]);
+        const b = await snapshot();
+        await ingest([
+          ["mover", "Acme", "Dev"], ["promoted", "Acme", "Senior Dev"],
+          ["blank", "", ""], ["same", "Acme", "Dev"],
+        ]);
+        const c = await snapshot();
+        await ingest([
+          ["mover", "NewCo", "Lead"], ["promoted", "Acme", "Senior Dev"],
+          ["blank", "", ""], ["same", "Acme", "Dev"],
+        ]);
+        const d = await snapshot();
+        console.log("${RESULT_MARKER}" + JSON.stringify([a, b, c, d]));
+      `,
+    );
+  }, 60_000);
+
+  const of = (s: Snapshot, name: string) =>
+    s.rows
+      .filter((r) => r.person === `${name} X`)
+      .map(({ company, title, current }) => ({ company, title, current }));
+
+  test("baseline: mover is a current colleague of the owner and four others", () => {
+    expect(of(first, "mover")).toEqual([{ company: "Acme", title: "Dev", current: true }]);
+    expect(first.moverCurrentEdges).toBe(5);
+  });
+
+  test("job change: old employer becomes past, new one is current", () => {
+    expect(of(second, "mover")).toEqual([
+      { company: "Acme", title: "Dev", current: false },
+      { company: "NewCo", title: "Dev", current: true },
+    ]);
+    expect(second.moverCurrentEdges).toBe(0);
+  });
+
+  test("new title at the same company replaces the old row", () => {
+    expect(of(second, "promoted")).toEqual([
+      { company: "Acme", title: "Senior Dev", current: true },
+    ]);
+  });
+
+  test("company now blank in the export: old employer becomes past", () => {
+    expect(of(second, "blank")).toEqual([{ company: "Acme", title: "Dev", current: false }]);
+  });
+
+  test("unchanged connection keeps its single current row", () => {
+    expect(of(second, "same")).toEqual([{ company: "Acme", title: "Dev", current: true }]);
+  });
+
+  test("connection missing from the export is untouched, manual edge included", () => {
+    expect(second.people).toBe(first.people);
+    expect(of(second, "gone")).toEqual(of(first, "gone"));
+    expect(second.manualEdges).toBe(1);
+  });
+
+  test("returning to an earlier employer makes that row current again", () => {
+    expect(of(third, "mover")).toEqual([
+      { company: "Acme", title: "Dev", current: true },
+      { company: "NewCo", title: "Dev", current: false },
+    ]);
+    // Owner + promoted + gone + same; "blank" is past at Acme by now.
+    expect(third.moverCurrentEdges).toBe(4);
+  });
+
+  test("returning with a different title keeps the earlier stint as past", () => {
+    expect(of(fourth, "mover")).toEqual([
+      { company: "Acme", title: "Dev", current: false },
+      { company: "NewCo", title: "Dev", current: false },
+      { company: "NewCo", title: "Lead", current: true },
+    ]);
+  });
+});

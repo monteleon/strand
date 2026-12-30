@@ -213,6 +213,7 @@ export async function assembleNetworkGraph(
           SELECT
             po.person_id,
             po.company_id,
+            po.current,
             ROW_NUMBER() OVER (
               PARTITION BY po.person_id
               ORDER BY
@@ -225,7 +226,7 @@ export async function assembleNetworkGraph(
           WHERE po.tenant_id = ${tenantId}
         )
         SELECT person_id FROM ranked
-        WHERE rn = 1 AND company_id = ${companyId}
+        WHERE rn = 1 AND company_id = ${companyId} AND current = 1
       `);
       allowedPersonIds = new Set(rows.map((r) => r.person_id));
     }

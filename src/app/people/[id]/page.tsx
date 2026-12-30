@@ -129,8 +129,8 @@ export default async function PersonDetailPage({
                       data-testid="position-synthesised"
                       className="mt-0.5 text-xs italic text-text-tertiary"
                     >
-                      currently at this company (from network metadata; dates
-                      unknown)
+                      {p.current ? "currently" : "previously"} at this company
+                      (from network metadata; dates unknown)
                     </p>
                   ) : (
                     <p className="mt-0.5 font-mono text-xs text-text-tertiary">

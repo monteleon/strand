@@ -86,8 +86,12 @@ Prereqs: Docker.
 
 ```bash
 docker build -t strand .
-docker run -p 3000:3000 -v "$(pwd)/data:/app/data" strand
+docker run -p 127.0.0.1:3000:3000 -v "$(pwd)/data:/app/data" strand
 ```
+
+Keep the `127.0.0.1:` prefix. Strand has no login, so a bare `-p 3000:3000`
+lets anyone on your local network read your data. `bun dev` and `bun run start`
+listen on `127.0.0.1` only for the same reason.
 
 The `data/` volume holds your SQLite database — bind-mount it so your data
 survives container restarts and stays on your filesystem.

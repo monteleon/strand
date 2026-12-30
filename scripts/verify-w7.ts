@@ -66,7 +66,7 @@ checks.push({
 // ISC-168..175 README
 fileContainsCheck("ISC-168 README has Bun Quick Start", "README.md", "bun run db:migrate");
 fileContainsCheck("ISC-169 README has Docker section", "README.md", "docker build -t strand");
-fileContainsCheck("ISC-169 README has docker run line with data volume", "README.md", "docker run -p 3000:3000");
+fileContainsCheck("ISC-169 README has docker run line with data volume", "README.md", "docker run -p 127.0.0.1:3000:3000");
 fileContainsCheck("ISC-170 README references docs/screenshots/", "README.md", "docs/screenshots/");
 fileContainsCheck("ISC-171 README states @libsql/client driver", "README.md", "@libsql/client");
 fileLacksCheck("ISC-171 README does NOT mention stale better-sqlite3", "README.md", "better-sqlite3");

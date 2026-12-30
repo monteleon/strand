@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { LOCAL_TENANT_ID, db, schema, type DbExecutor } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { parseLinkedInExport, type ParsedExport } from "./parse";
 import { deriveSharedEmployerEdges, runDeriveSerialized } from "@/lib/derived/edges";
 
@@ -128,6 +128,7 @@ export async function ingestLinkedInExport(
       await writePeople(parsed, tenantId, batchId, now, tx);
       await writeConnections(parsed, tenantId, now, tx);
       await writePositions(parsed, tenantId, tx);
+      await retireSupersededPositions(parsed, tenantId, tx);
       await writeSynthesisedConnectionPositions(parsed, tenantId, tx);
 
       // Derive shared-employer edges from the fresh positions. Idempotent
@@ -409,6 +410,83 @@ export async function writePositions(
   }
 }
 
+function synthesisedPosition(
+  c: ParsedExport["connections"][number],
+  tenantId: string,
+) {
+  if (!c.linkedinUrl || !c.company || !c.company.trim()) return null;
+  const normalized = normaliseCompany(c.company);
+  if (!normalized || isPlaceholderCompany(normalized)) return null;
+  const personId = personIdFromUrl(tenantId, c.linkedinUrl);
+  const companyId = companyIdFromName(tenantId, normalized);
+  const title = c.position && c.position.trim() ? c.position.trim() : null;
+  return {
+    id: positionIdFromParts(personId, companyId, null, title),
+    personId,
+    companyId,
+    title,
+  };
+}
+
+// v0.4.29: a connection's synthesised position says "works there today", so a
+// newer export replaces it. Without this step a job change left the old row at
+// current=true, and derive kept reporting the person as a current colleague of
+// everyone at the old employer. For each connection in this export:
+//   - different company: keep the row as past (current=false). They did work
+//     there, and that is still weak evidence.
+//   - same company, new title: delete the old row. It is the same job, and
+//     keeping it listed the person twice at one company.
+// Connections missing from the export are left alone. Dropping a person would
+// cascade to the owner's manual edges, which is not ingest's call to make.
+export async function retireSupersededPositions(
+  parsed: ParsedExport,
+  tenantId: string,
+  exec: DbExecutor = db,
+) {
+  const latest = new Map<string, { id: string; companyId: string } | null>();
+  for (const c of parsed.connections) {
+    if (!c.linkedinUrl) continue;
+    latest.set(personIdFromUrl(tenantId, c.linkedinUrl), synthesisedPosition(c, tenantId));
+  }
+  const existing = await exec
+    .select({
+      id: schema.positions.id,
+      personId: schema.positions.personId,
+      companyId: schema.positions.companyId,
+      current: schema.positions.current,
+    })
+    .from(schema.positions)
+    .where(
+      and(
+        eq(schema.positions.tenantId, tenantId),
+        eq(schema.positions.origin, "synthesised"),
+      ),
+    );
+
+  const past: string[] = [];
+  const replaced: string[] = [];
+  for (const row of existing) {
+    const now = latest.get(row.personId);
+    if (now === undefined || now?.id === row.id) continue;
+    if (!row.current) continue; // already past: a separate, earlier stint
+    if (now?.companyId === row.companyId) replaced.push(row.id);
+    else past.push(row.id);
+  }
+
+  const CHUNK = 500;
+  for (let i = 0; i < past.length; i += CHUNK) {
+    await exec
+      .update(schema.positions)
+      .set({ current: false })
+      .where(inArray(schema.positions.id, past.slice(i, i + CHUNK)));
+  }
+  for (let i = 0; i < replaced.length; i += CHUNK) {
+    await exec
+      .delete(schema.positions)
+      .where(inArray(schema.positions.id, replaced.slice(i, i + CHUNK)));
+  }
+}
+
 // W4: synthesise a positions row for every connection whose Connections.csv row
 // has a non-empty Company text. We know they work there *today* but never had
 // their dates — so start/end stay null and current=true. The derived-edges
@@ -422,28 +500,23 @@ export async function writeSynthesisedConnectionPositions(
   exec: DbExecutor = db,
 ) {
   for (const c of parsed.connections) {
-    if (!c.linkedinUrl) continue;
-    if (!c.company || !c.company.trim()) continue;
-    const normalized = normaliseCompany(c.company);
-    if (!normalized || isPlaceholderCompany(normalized)) continue;
-    const personId = personIdFromUrl(tenantId, c.linkedinUrl);
-    const companyId = companyIdFromName(tenantId, normalized);
-    const title = c.position && c.position.trim() ? c.position.trim() : null;
-    const positionId = positionIdFromParts(personId, companyId, null, title);
+    const position = synthesisedPosition(c, tenantId);
+    if (!position) continue;
     await exec
       .insert(schema.positions)
       .values({
-        id: positionId,
+        ...position,
         tenantId,
-        personId,
-        companyId,
-        title,
         startDate: null,
         endDate: null,
         current: true,
         origin: "synthesised",
       })
-      .onConflictDoNothing();
+      // Someone who returns to an earlier employer hits their own past row.
+      .onConflictDoUpdate({
+        target: schema.positions.id,
+        set: { current: true },
+      });
   }
 }
 

@@ -14,8 +14,13 @@ import type { NextRequest } from "next/server";
 //     /api/ingest/linkedin (a CORS "simple" request that skips preflight)
 //     carries `Origin: https://evil.com` and is rejected here.
 //
+// What this does NOT stop: a non-browser client on the network, which can send
+// any Host it likes. Listening on 127.0.0.1 (package.json scripts) is what
+// keeps the LAN out.
+//
 // Loopback-only by default. A user who genuinely wants LAN/remote access opts
-// in explicitly via STRAND_ALLOWED_HOSTS (comma-separated hostnames, no port).
+// in explicitly via STRAND_ALLOWED_HOSTS (comma-separated hostnames, no port)
+// plus a non-loopback listener (`bun run start:container`).
 // Non-browser clients (curl, scripts) that send no Origin still work as long
 // as their Host is allowed — the guard blocks the browser attack, not tooling.
 
@@ -65,5 +70,5 @@ export function middleware(request: NextRequest): NextResponse {
 // `evil.com` reading `/people` or `/graph` is as much a leak as reading /api.
 // Only static build assets (no user data) are exempt.
 export const config = {
-  matcher: "/((?!_next/static|_next/image|favicon.ico).*)",
+  matcher: "/((?!_next/static|favicon.ico).*)",
 };

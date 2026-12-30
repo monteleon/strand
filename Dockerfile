@@ -1,7 +1,11 @@
 # Strand — Bun + Next.js + SQLite, single image, single SQLite file.
 #
 #   docker build -t strand .
-#   docker run -p 3000:3000 -v "$(pwd)/data:/app/data" strand
+#   docker run -p 127.0.0.1:3000:3000 -v "$(pwd)/data:/app/data" strand
+#
+# Keep the 127.0.0.1 in -p: a bare 3000:3000 publishes your network graph to
+# everyone on your LAN. Strand has no login, and the middleware Host guard only
+# stops browser attacks (any other client can send `Host: localhost`).
 #
 # The data/ volume holds your SQLite database. Bind-mount it so your
 # network survives container restarts and stays on your filesystem
@@ -22,9 +26,8 @@ RUN bun run build
 FROM oven/bun:1.3-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-# next start binds to localhost by default — bind to all interfaces so
-# the container is reachable from the host port-forward.
-ENV HOSTNAME=0.0.0.0
+# The container listens on all of ITS interfaces so the host port-forward can
+# reach it (`start:container`); the loopback limit is applied by `docker run -p`.
 ENV PORT=3000
 ENV STRAND_DB_PATH=/app/data/strand.db
 
@@ -53,4 +56,4 @@ EXPOSE 3000
 # Migrate on every start — Drizzle's migrate() is idempotent (applies
 # anything new, no-ops on already-applied migrations). Then start
 # Next in production mode.
-CMD ["sh", "-c", "bun run db:migrate && bun run start"]
+CMD ["sh", "-c", "bun run db:migrate && bun run start:container"]
